@@ -1,6 +1,8 @@
 # Maintainer: Adrian <adrian@mxlinux.org>
 pkgname=mx-packageinstaller
 pkgver=${PKGVER:-26.11.1}
+# The AUR previously shipped 36.03.1.
+epoch=1
 pkgrel=1
 pkgdesc="MX Package Installer - a tool for managing packages and Flatpaks"
 arch=('x86_64' 'i686')

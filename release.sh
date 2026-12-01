@@ -93,6 +93,8 @@ destination=$(git remote get-url --push "$remote")
 git ls-remote --tags --refs "$destination" > "$work/tags" || die "Could not check tag on $remote"
 sed 's|^.*refs/tags/||' "$work/tags" > "$work/names"
 if [[ $update_only == false ]]; then git tag -l >> "$work/names"; fi
+# The March 2026 release was mistagged 36.03.1 and sorts ahead of later releases.
+sed -i '/^36\.03\.1$/d' "$work/names"
 latest=$(awk '/^v?[0-9]+\.[0-9]+(\.[0-9]+)?[a-zA-Z0-9]*$/ {v=$0; sub(/^v/,"",v); print v, $0}' "$work/names" | LC_ALL=C sort -k1,1V -k2,2 | tail -1 | awk '{print $2}')
 if [[ -z $tag ]]; then
     [[ -n $latest ]] || die "no version tags found. Specify a version"
@@ -219,6 +221,12 @@ checksum=$(sha256sum "$work/archive"); checksum=${checksum%% *}
 
 # Rewrite only the project's archive in source=, retaining local hooks and other sources.
 base_info=$(cd "$stage" && makepkg --printsrcinfo)
+# Retrying a published tag can restore an OBS recipe from before the AUR epoch bump.
+old_epoch=$(awk '$1=="epoch" {print $3}' <<< "$info")
+recipe_epoch=$(awk '$1=="epoch" {print $3}' <<< "$base_info")
+if (( ${old_epoch:-0} > ${recipe_epoch:-0} )); then
+    sed -i -e '/^epoch=/d' -e "/^pkgrel=/a epoch=$old_epoch" "$stage/PKGBUILD"
+fi
 URL=$url REPO=$repo VERSION=$pkgver OLD_VERSION=$old_version perl -0777 -i -pe '
     s/^pkgver=.*$/pkgver=$ENV{VERSION}/m or s/^(pkgname=.*\n)/${1}pkgver=$ENV{VERSION}\n/m;
     s/^pkgrel=.*$/pkgrel=1/m if $ENV{OLD_VERSION} ne $ENV{VERSION};
