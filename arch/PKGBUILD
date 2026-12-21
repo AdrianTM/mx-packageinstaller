@@ -3,14 +3,13 @@
 # PKGBUILD for building on the Open Build Service.
 #
 # OBS build VMs have no network, so every source has to be present in the
-# package's OBS sources before the build starts. This consumes the Debian
-# native tarball that release builds commit to debs/ - it carries the complete
-# source tree - instead of fetching a GitHub tarball the way aur/PKGBUILD does.
+# package's OBS sources before the build starts. OBS imports the source
+# archives committed to debs/, including separate Arch-only releases.
 #
-# Keep pkgver in step with debian/changelog: it names the tarball.
+# Keep pkgver in step with the source archive filename.
 
 pkgname=mx-packageinstaller
-pkgver=26.11.1
+pkgver=26.12arch
 # The AUR previously shipped 36.03.1.
 epoch=1
 pkgrel=1
@@ -24,8 +23,7 @@ optdepends=("paru: AUR helper for AUR tab operations and Snap setup (snapd is bu
 source=("${pkgname}_${pkgver}.tar.xz")
 sha256sums=('SKIP')
 
-# dpkg-source packed this tarball from a directory called "src", so that - not
-# ${pkgname}-${pkgver} - is what it unpacks to.
+# Both Debian and Arch-only archives unpack into src/.
 _srcdir="src"
 
 build() {
@@ -33,14 +31,12 @@ build() {
   mkdir -p build
   cd build
 
-  # Pin the version. CMakeLists falls back to the root PKGBUILD's stale
-  # pkgver=${PKGVER:-26.06.2} when dpkg-parsechangelog is missing, which is
-  # always the case on Arch - so without this the binary reports the wrong
-  # version while the package carries the right one.
+  # CMake requires a numeric project version, including for Arch-only tags.
   cmake -G Ninja .. \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX=/usr \
-    -DPROJECT_VERSION_OVERRIDE="${pkgver}" \
+    -DPROJECT_VERSION_OVERRIDE="${pkgver%arch}" \
+    -DPACKAGE_BACKEND=pacman \
     -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 
   ninja
