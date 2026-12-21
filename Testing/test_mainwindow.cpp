@@ -40,6 +40,7 @@
 
 #ifdef PACKAGE_BACKEND_PACMAN
     #include "../src/packageinfo.h"
+    #include <unistd.h>
 #endif
 
 namespace {
@@ -90,6 +91,7 @@ private slots:
 #endif
 #ifdef PACKAGE_BACKEND_PACMAN
     void testEnabledReposRenderedWithoutInstalledFlagFlow();
+    void testAurOutputAfterRepoUpgrade();
 #endif
 };
 
@@ -463,6 +465,39 @@ void TestMainWindowAsync::testRemovedPackageUpdatesPopularOnTabSwitch()
 #endif
 
 #ifdef PACKAGE_BACKEND_PACMAN
+void TestMainWindowAsync::testAurOutputAfterRepoUpgrade()
+{
+    if (getuid() == 0) {
+        QSKIP("AUR builds as root require a separate login user");
+    }
+    if (LockFile().isLocked()) {
+        QSKIP("A pacman lock would trigger a real lock owner lookup");
+    }
+    QCommandLineParser parser;
+    setupTestParser(parser);
+    MainWindow window(parser, nullptr, {}, /*testSkipFlatpakPreload=*/true);
+    QSignalSpy startupLoaded(&window, &MainWindow::displayPackagesFinished);
+    QTRY_VERIFY_WITH_TIMEOUT(startupLoaded.count() > 0, 60000);
+    window.currentTree = window.ui->treeAUR;
+
+    // Simulate a successful no-op upgrade without invoking pkexec or pacman.
+    // Echo paru's arguments through the real output path for the second command.
+    window.cmd.elevate = QStringLiteral("/bin/echo");
+    window.cmd.helper = QStringLiteral("there is nothing to do");
+    window.cachedParuPath = QStringLiteral("/bin/echo");
+    window.cachedParuPathFetched = true;
+    QTimer::singleShot(0, &window, [] {
+        if (auto *box = qobject_cast<QMessageBox *>(QApplication::activeModalWidget())) {
+            box->button(QMessageBox::Ok)->click();
+        }
+    });
+    QVERIFY(window.install(QStringLiteral("example-git another-git")));
+    const QString output = window.ui->outputBox->toPlainText();
+    QVERIFY(output.contains(QStringLiteral("there is nothing to do")));
+    QVERIFY(output.contains(QStringLiteral("example-git another-git")));
+    QVERIFY(output.contains(QStringLiteral("-S --rebuild")));
+}
+
 // See enabledReposRenderedWithoutInstalled's declaration in mainwindow.h (pacman
 // only): installedPackages ("pacman -Qi") and the Enabled Repos list ("pacman -Ss")
 // are two independent background fetches with no join between them. If the Enabled

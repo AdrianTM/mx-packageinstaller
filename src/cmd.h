@@ -105,6 +105,9 @@ signals:
     void outputAvailable(const QString &out);
 
 private:
+#ifdef MXPI_TESTING
+    friend class TestMainWindowAsync;
+#endif
     QString elevate;
     QString helper;
     QString outBuffer;

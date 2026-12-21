@@ -2836,7 +2836,11 @@ bool MainWindow::install(const QString &names)
         if (!installPacmanPackages({})) {
             return false;
         }
-        QStringList paruArgs {"-S", "--needed"};
+        // cmdDone() disconnected the output pane when pacman finished, even
+        // if it had nothing to upgrade. Show paru's prompts and mask sudo input.
+        enableOutput();
+        // Explicitly selected targets may need rebuilding at the same version.
+        QStringList paruArgs {"-S", "--rebuild"};
         paruArgs += packageArgs(names);
         const bool hasScript = QFile::exists("/usr/bin/script");
 
