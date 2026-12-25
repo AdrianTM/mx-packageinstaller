@@ -18,7 +18,7 @@ inline static const QMap<QString, QString> archNames {
 class AptCache
 {
 public:
-    AptCache();
+    explicit AptCache(const QDir &directory = QDir("/var/lib/apt/lists/"));
 
     [[nodiscard]] const QHash<QString, PackageInfo>& getCandidates() const;
     [[nodiscard]] static QString getArch();
@@ -26,7 +26,7 @@ public:
 private:
     QHash<QString, PackageInfo> candidates;
     QString arch;
-    const QDir dir {"/var/lib/apt/lists/"};
+    const QDir dir;
 
     [[nodiscard]] bool isDirValid() const;
     [[nodiscard]] bool readFile(const QString &fileName);

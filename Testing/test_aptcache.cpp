@@ -75,7 +75,7 @@ void TestAptCache::testPackageInfoParsing()
 {
     QString packageContent = R"(Package: test-package
 Version: 1.0.0-1
-Architecture: amd64
+Architecture: %1
 Description: A test package for unit testing
  This is a longer description that spans
  multiple lines for testing purposes.
@@ -88,14 +88,20 @@ Description: Another test package
 
 )";
 
-    // Create a temporary file that simulates APT cache format
-    QString testFile = testDir->path() + "/test_amd64_Packages";
-    createTestPackageFile(testFile, packageContent);
-    
-    // Note: This test would require modifying AptCache to accept a custom directory
-    // For now, we test the static arch detection method
-    QString arch = AptCache::getArch();
-    QVERIFY(!arch.isEmpty());
+    QTemporaryDir lists;
+    QVERIFY(lists.isValid());
+    const QString arch = AptCache::getArch();
+    createTestPackageFile(lists.filePath("test_binary-" + arch + "_Packages"), packageContent.arg(arch));
+
+    const AptCache cache(QDir(lists.path()));
+    const auto &packages = cache.getCandidates();
+    QCOMPARE(packages.size(), 2);
+    QVERIFY(packages.contains("test-package"));
+    QCOMPARE(packages.value("test-package").version, QStringLiteral("1.0.0-1"));
+    QCOMPARE(packages.value("test-package").description, QStringLiteral("A test package for unit testing"));
+    QVERIFY(packages.contains("another-package"));
+    QCOMPARE(packages.value("another-package").version, QStringLiteral("2.5.3-ubuntu1"));
+    QCOMPARE(packages.value("another-package").description, QStringLiteral("Another test package"));
 }
 
 void TestAptCache::testMultiplePackages()

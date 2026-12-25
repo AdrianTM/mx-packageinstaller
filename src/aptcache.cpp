@@ -20,8 +20,8 @@ QString debconfFrontend()
     return QStringLiteral("noninteractive");
 }
 
-AptCache::AptCache()
-    : arch(getArch())
+AptCache::AptCache(const QDir &directory)
+    : arch(getArch()), dir(directory)
 {
     if (!isDirValid()) {
         qWarning() << "APT cache directory is not valid:" << dir.path();
