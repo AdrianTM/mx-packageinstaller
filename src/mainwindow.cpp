@@ -1837,6 +1837,18 @@ void MainWindow::displayPopularApps()
         return;
     }
 
+    // Popular Apps can list a foreign-only dependency (e.g. steam-libs-i386)
+    // without an architecture. Keep repository lookups strict.
+    QSet<QString> installedNames;
+    for (auto it = installedPackages.cbegin(); it != installedPackages.cend(); ++it) {
+        installedNames.insert(it.key());
+#ifndef PACKAGE_BACKEND_PACMAN
+        if (it.key().contains(':')) {
+            installedNames.insert(it.key().section(':', 0, 0));
+        }
+#endif
+    }
+
     // Convert PopularInfo to PopularAppData
     QList<PopularAppData> apps;
     apps.reserve(popularApps.size());
@@ -1851,7 +1863,10 @@ void MainWindow::displayPopularApps()
         data.screenshot = item.screenshot;
         data.postUninstall = item.postUninstall;
         data.preUninstall = item.preUninstall;
-        data.isInstalled = checkInstalled(item.uninstallNames);
+        const auto names = item.uninstallNames.split('\n', Qt::SkipEmptyParts);
+        data.isInstalled = !names.isEmpty() && std::all_of(names.cbegin(), names.cend(), [&](const QString &name) {
+            return installedNames.contains(name.trimmed());
+        });
 
         apps.append(data);
     }

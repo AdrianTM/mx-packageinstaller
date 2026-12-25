@@ -42,7 +42,16 @@ QStringList installedPackageFields(const QString &line)
     if (line.size() <= statusWidth || line.at(1) != 'i' || line.at(statusWidth) != ' ') {
         return {};
     }
-    return line.mid(statusWidth + 1).split(' ', Qt::SkipEmptyParts);
+    auto fields = line.mid(statusWidth + 1).split(' ', Qt::SkipEmptyParts);
+    if (fields.size() < 3) {
+        return {};
+    }
+    // Only native and architecture-independent packages match bare catalog names.
+    const QString architecture = fields.takeAt(1);
+    if (architecture != "all" && architecture != AptCache::getArch()) {
+        fields[0] += ':' + architecture;
+    }
+    return fields;
 }
 
 } // namespace
@@ -58,7 +67,7 @@ QHash<QString, PackageInfo> PackageBackend::listInstalled(bool *ok)
     Cmd shell;
     const QString list = shell.getOut(
         {{"LANG", "C"}}, "dpkg-query",
-        {"-W", "-f=${db:Status-Abbrev} ${Package} ${Version} ${binary:Synopsis}\\n"});
+        {"-W", "-f=${db:Status-Abbrev} ${Package} ${Architecture} ${Version} ${binary:Synopsis}\\n"});
 
     if (ok) {
         *ok = shell.exitStatus() == QProcess::NormalExit && shell.exitCode() == 0;
@@ -91,7 +100,7 @@ QHash<QString, VersionNumber> PackageBackend::listInstalledVersions(bool *ok)
     QHash<QString, VersionNumber> installedVersions;
     Cmd shell;
     const QStringList packageList
-        = shell.getOut({{"LANG", "C"}}, "dpkg-query", {"-W", "-f=${db:Status-Abbrev} ${Package} ${Version}\\n"},
+        = shell.getOut({{"LANG", "C"}}, "dpkg-query", {"-W", "-f=${db:Status-Abbrev} ${Package} ${Architecture} ${Version}\\n"},
                        Cmd::QuietMode::Yes)
               .split('\n', Qt::SkipEmptyParts);
 

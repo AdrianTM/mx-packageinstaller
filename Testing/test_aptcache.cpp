@@ -62,9 +62,13 @@ void TestAptCache::testArchDetection()
     QString arch = AptCache::getArch();
     qDebug() << "Detected architecture:" << arch;
     
-    // Should be one of the known architectures
-    QStringList knownArchs = {"amd64", "i386", "armhf", "arm64", "unknown"};
-    QVERIFY2(knownArchs.contains(arch), qPrintable(QString("Unknown architecture: %1").arg(arch)));
+    QProcess dpkg;
+    dpkg.start("dpkg", {"--print-architecture"});
+    if (dpkg.waitForFinished() && dpkg.exitStatus() == QProcess::NormalExit && dpkg.exitCode() == 0) {
+        QCOMPARE(arch, QString::fromLatin1(dpkg.readAllStandardOutput()).trimmed());
+    } else {
+        QCOMPARE(arch, archNames.value(QSysInfo::currentCpuArchitecture(), QStringLiteral("unknown")));
+    }
 }
 
 void TestAptCache::testPackageInfoParsing()

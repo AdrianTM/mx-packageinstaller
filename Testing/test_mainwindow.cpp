@@ -36,6 +36,10 @@
 #include <memory>
 
 #include "../src/mainwindow.h"
+#ifndef PACKAGE_BACKEND_PACMAN
+    #include "../src/aptcache.h"
+    #include "../src/packagebackend.h"
+#endif
 #include "ui_mainwindow.h"
 
 #ifdef PACKAGE_BACKEND_PACMAN
@@ -78,6 +82,9 @@ class TestMainWindowAsync : public QObject
 private slots:
     void initTestCase();
 
+#ifndef PACKAGE_BACKEND_PACMAN
+    void testInstalledArchitectures();
+#endif
     void testDestructionDuringBackgroundWork();
     void testFlatpakGenerationStaleness();
     void testFlatpakPreloadPreservesOtherSelections();
@@ -94,6 +101,47 @@ private slots:
     void testAurOutputAfterRepoUpgrade();
 #endif
 };
+
+#ifndef PACKAGE_BACKEND_PACMAN
+void TestMainWindowAsync::testInstalledArchitectures()
+{
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const QString native = AptCache::getArch();
+    const QString foreign = native == "i386" ? "amd64" : "i386";
+    QFile query(dir.filePath("dpkg-query"));
+    QVERIFY(query.open(QIODevice::WriteOnly));
+    const auto script = QString(R"(#!/bin/sh
+case "$2" in
+    *'${Package} ${Architecture} ${Version}'*) ;;
+    *) exit 1 ;;
+esac
+case "$2" in *Synopsis*) desc=' test package';; esac
+echo "ii  foreign %1 1$desc"
+echo "hi  both %2 2$desc"
+echo "ii  both %1 2$desc"
+echo "ii  common all 3$desc"
+echo "rc  removed %2 4$desc"
+)").arg(foreign, native).toUtf8();
+    QCOMPARE(query.write(script), script.size());
+    query.close();
+    QVERIFY(query.setPermissions(QFile::ReadOwner | QFile::ExeOwner));
+    const auto oldPath = qgetenv("PATH");
+    const auto restorePath = qScopeGuard([&] { qputenv("PATH", oldPath); });
+    qputenv("PATH", dir.path().toUtf8() + ':' + oldPath);
+
+    const auto installed = PackageBackend::listInstalled();
+    const auto versions = PackageBackend::listInstalledVersions();
+    const QStringList expected {"foreign:" + foreign, "both", "both:" + foreign, "common"};
+    QCOMPARE(installed.size(), expected.size());
+    QCOMPARE(versions.size(), expected.size());
+    for (const auto &name : expected) {
+        QVERIFY(installed.contains(name));
+        QVERIFY(versions.contains(name));
+        QCOMPARE(installed.value(name).description, QStringLiteral("test package"));
+    }
+}
+#endif
 
 void TestMainWindowAsync::initTestCase()
 {
@@ -445,7 +493,10 @@ void TestMainWindowAsync::testRemovedPackageUpdatesPopularOnTabSwitch()
     QTRY_VERIFY_WITH_TIMEOUT(window.ui->tabWidget->isTabEnabled(Tab::Test), 60000);
 
     const QString package = QStringLiteral("mxpi-regression-test-removed-package");
-    window.popularApps = {{.category = "Tests", .name = package, .uninstallNames = package}};
+    const QString dependency = QStringLiteral("mxpi-foreign-dependency");
+    window.installedPackages.insert(dependency + ":i386", PackageInfo {});
+    QVERIFY(!window.checkInstalled(dependency));
+    window.popularApps = {{.category = "Tests", .name = package, .uninstallNames = package + '\n' + dependency}};
     window.installedPackages.insert(package, PackageInfo {});
     // Give Enabled Repos a candidate so rebuilding the view works with empty APT lists on OBS.
     window.applyPreloadedEnabledList({{package, PackageInfo {QStringLiteral("1"), QString()}}});

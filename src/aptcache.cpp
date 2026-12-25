@@ -3,6 +3,7 @@
 #include <QDebug>
 #include <QDirIterator>
 #include <QFile>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QStringView>
 
@@ -82,7 +83,19 @@ const QHash<QString, PackageInfo>& AptCache::getCandidates() const
 // Return DEB_BUILD_ARCH format which differs from what 'arch' or currentCpuArchitecture return
 QString AptCache::getArch()
 {
-    return archNames.value(QSysInfo::currentCpuArchitecture(), QStringLiteral("unknown"));
+    // The native userspace architecture can differ from the running kernel.
+    static const QString native = [] {
+        QProcess dpkg;
+        dpkg.start("dpkg", {"--print-architecture"});
+        if (dpkg.waitForFinished() && dpkg.exitStatus() == QProcess::NormalExit && dpkg.exitCode() == 0) {
+            const QString result = QString::fromLatin1(dpkg.readAllStandardOutput()).trimmed();
+            if (!result.isEmpty()) {
+                return result;
+            }
+        }
+        return archNames.value(QSysInfo::currentCpuArchitecture(), QStringLiteral("unknown"));
+    }();
+    return native;
 }
 
 bool AptCache::isDirValid() const
