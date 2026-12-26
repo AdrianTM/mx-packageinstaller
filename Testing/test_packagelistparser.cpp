@@ -24,6 +24,21 @@ private slots:
         QCOMPARE(packages.value("final").version, QString("3"));
     }
 
+    void continuationLinesAndInvalidStanzasStayIsolated()
+    {
+        const auto packages = PackageListParser::parse(
+            "Package: libstdc++6\r\nVersion: 1:14.2-3\r\nDescription: Runtime library for C++\r\n"
+            " Package: example\r\n Version: 0\r\n Description: example text\r\n\r\n"
+            "Package: -invalid\r\nVersion: 99\r\nDescription: ignored\r\n\r\n"
+            "Package: libfoo1.2\r\nVersion: 2.0~rc1");
+
+        QCOMPARE(packages.size(), 2);
+        QCOMPARE(packages.value("libstdc++6").version, QString("1:14.2-3"));
+        QCOMPARE(packages.value("libstdc++6").description, QString("Runtime library for C++"));
+        QCOMPARE(packages.value("libfoo1.2").version, QString("2.0~rc1"));
+        QVERIFY(packages.value("libfoo1.2").description.isEmpty());
+    }
+
     void invalidPackageNamesAreSkipped()
     {
         const auto packages = PackageListParser::parse("Package: BAD!\nVersion: 1\nDescription: bad\n");
