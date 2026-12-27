@@ -18,6 +18,7 @@ private slots:
 
     // Package parsing tests
     void testPackageInfoParsing();
+    void testFieldOrderAndStanzaBoundaries();
     void testMultiplePackages();
     void testVersionComparison();
     void testArchitectureFiltering();
@@ -102,6 +103,26 @@ Description: Another test package
     QVERIFY(packages.contains("another-package"));
     QCOMPARE(packages.value("another-package").version, QStringLiteral("2.5.3-ubuntu1"));
     QCOMPARE(packages.value("another-package").description, QStringLiteral("Another test package"));
+}
+
+void TestAptCache::testFieldOrderAndStanzaBoundaries()
+{
+    QTemporaryDir lists;
+    QVERIFY(lists.isValid());
+    createTestPackageFile(lists.filePath("test_binary-all_Packages"),
+                          "Package: first\nVersion: 1\nArchitecture: all\nDescription: First\n\n"
+                          "Package: middle\nDescription: Middle\n Version: ignored\nVersion: 2\nArchitecture: all\n\n"
+                          "Package: foreign\nDescription: Wrong arch\nVersion: 3\nArchitecture: foreign\n\n"
+                          "Package: incomplete\nDescription: No architecture\nVersion: 4\n\n"
+                          "Architecture: all\nDescription: Last\nVersion: 5\nPackage: last");
+
+    const AptCache cache(QDir(lists.path()));
+    const auto &packages = cache.getCandidates();
+    QCOMPARE(packages.size(), 3);
+    QCOMPARE(packages.value("first").version, QStringLiteral("1"));
+    QCOMPARE(packages.value("middle").version, QStringLiteral("2"));
+    QCOMPARE(packages.value("middle").description, QStringLiteral("Middle"));
+    QCOMPARE(packages.value("last").description, QStringLiteral("Last"));
 }
 
 void TestAptCache::testMultiplePackages()

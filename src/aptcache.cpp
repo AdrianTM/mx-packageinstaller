@@ -171,16 +171,27 @@ void AptCache::parseFileContent(const QString &content)
     constexpr int versionSize = versionStr.size();
     constexpr int descSize = descStr.size();
 
-    // Assumes the "Description:" line is the last field in the package data block
+    const auto finishStanza = [&] {
+        if (isArchMatched && !package.isEmpty() && !version.isEmpty() && !description.isNull()) {
+            updateCandidate(package, version, description);
+        }
+        package.clear();
+        version.clear();
+        description.clear();
+        isArchMatched = false;
+    };
+
+
     while (stream.readLineInto(&line)) {
         QStringView lineView(line);
-        if (lineView.startsWith(packageStr)) {
-            QStringView packageView = lineView.mid(packageSize).trimmed();
-            package = packageView.toString();
-            // Reset state for new package
-            version.clear();
-            description.clear();
-            isArchMatched = false;
+        if (lineView.trimmed().isEmpty()) {
+            finishStanza();
+        } else if (lineView.startsWith(packageStr)) {
+            if (!package.isEmpty()) {
+                // Also tolerate indexes missing a blank line between packages.
+                finishStanza();
+            }
+            package = lineView.mid(packageSize).trimmed().toString();
         } else if (lineView.startsWith(archStr)) {
             QStringView archView = lineView.mid(archSize).trimmed();
             isArchMatched = (archView == arch || archView == QLatin1String("all"));
@@ -190,9 +201,7 @@ void AptCache::parseFileContent(const QString &content)
         } else if (lineView.startsWith(descStr)) {
             QStringView descView = lineView.mid(descSize).trimmed();
             description = descView.toString();
-            if (isArchMatched && !package.isEmpty() && !version.isEmpty()) {
-                updateCandidate(package, version, description);
-            }
         }
     }
+    finishStanza();
 }
