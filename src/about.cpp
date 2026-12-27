@@ -117,7 +117,8 @@ void displayAboutMsgBox(const QString &title, const QString &message, const QStr
         text->setReadOnly(true);
         QProcess proc;
         proc.start("zcat", {changelogPath}, QIODevice::ReadOnly);
-        if (proc.waitForStarted(3000) && proc.waitForFinished(3000)) {
+        if (proc.waitForStarted(3000) && proc.waitForFinished(3000)
+            && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
             text->setText(proc.readAllStandardOutput());
         } else {
             text->setText(QObject::tr("Could not load changelog."));
